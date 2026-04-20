@@ -63,6 +63,7 @@
 - 已提供工作流：`.github/workflows/compressor-image.yml`
 - 触发分支：`main` + `dev`（以及手动触发）
 - 产物镜像：`ghcr.io/<owner>/novel-compressor:<tag>`
+- 自动 smoke test：镜像推送后会拉取 `sha-<commit>` 标签并做容器启动与 HTTP 检查（根路径返回 404/200 视为存活）。
 - 推荐部署命令：
   - `docker compose -f deploy/docker-compose.yml pull compressor`
   - `docker compose -f deploy/docker-compose.yml up -d compressor`
