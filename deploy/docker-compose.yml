@@ -1,0 +1,81 @@
+# 本地联调：Nacos + Seata TC（file 存储）+ Sentinel + Redis + Ollama + Compressor。
+# 启动：在仓库根目录执行 docker compose -f deploy/docker-compose.yml up -d
+# 说明：本地开发优先稳定性，Nacos 使用 2.3.2；生产请单独选型与加固（鉴权、持久化卷备份等）。
+
+services:
+  nacos:
+    image: nacos/nacos-server:v2.3.2
+    container_name: novel-nacos
+    environment:
+      MODE: standalone
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    volumes:
+      - novel-nacos-data:/home/nacos/data
+
+  seata-server:
+    # 与 spring-cloud-starter-alibaba-seata 引入的 Seata 客户端主版本对齐（当前约 2.5.x）
+    image: seataio/seata-server:latest
+    container_name: novel-seata
+    ports:
+      - "8091:8091"
+    environment:
+      # 单机 file 模式，无外部 DB 依赖；客户端通过 127.0.0.1:8091 直连 TC
+      SEATA_PORT: 8091
+      STORE_MODE: file
+    depends_on:
+      - nacos
+
+  sentinel-dashboard:
+    image: bladex/sentinel-dashboard:1.8.6
+    container_name: novel-sentinel
+    ports:
+      - "8858:8858"
+
+  redis:
+    image: redis:7
+    container_name: novel-redis
+    ports:
+      - "6379:6379"
+
+  ollama:
+    image: ollama/ollama
+    container_name: novel-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - novel-ollama-data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  compressor:
+    # 标准流程：由 CI 构建并推送 GHCR，部署机只拉镜像
+    image: ghcr.io/${GHCR_OWNER:-your-github-username}/novel-compressor:${COMPRESSOR_TAG:-latest}
+    container_name: novel-compressor
+    ports:
+      - "8098:8098"
+    environment:
+      # 容器内服务地址：由 compose 内部 DNS 解析
+      NACOS_SERVER: nacos:8848
+      SENTINEL_DASHBOARD: sentinel-dashboard:8858
+      SPRING_DATA_REDIS_HOST: redis
+      APP_OLLAMA_BASE_URL: http://ollama:11434
+      NACOS_USERNAME: ${NACOS_USERNAME:-}
+      NACOS_PASSWORD: ${NACOS_PASSWORD:-}
+    depends_on:
+      - nacos
+      - sentinel-dashboard
+      - redis
+      - ollama
+
+volumes:
+  novel-nacos-data:
+  novel-ollama-data:
