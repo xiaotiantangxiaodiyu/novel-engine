@@ -1,0 +1,58 @@
+# 本文件须以 UTF-8 保存。文本摘要服务：无数据库、无鉴权；仅 HTTP + Redis + Ollama。
+
+spring:
+  application:
+    # Nacos 注册名与网关 lb://novel-compressor 一致（原 text-summary）
+    name: novel-compressor
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+      config:
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        file-extension: yaml
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        port: ${SENTINEL_CLIENT_PORT:8722}
+  config:
+    import:
+      - optional:nacos:${spring.application.name}.yaml
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 5s
+      connect-timeout: 3s
+
+server:
+  port: 8098
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain
+
+# --- 文本摘要（配置前缀 app.chapter-split 为历史兼容）+ Ollama ---
+app:
+  chapter-split:
+    redis-key-prefix: "compressor:textSummary:v1:"
+    prompt-version: 6
+    prompt-location: classpath:prompts/chapter-split-system.txt
+    use-ollama-structured-format: true
+    min-chars: 200
+    max-chars: 15000
+    cache-ttl: 24h
+    ollama-max-retries-on-network: 2
+    ollama-retry-base-delay-ms: 400
+    ollama-temperature: 0.2
+    ollama-top-p: 0.9
+    ollama-num-predict: 1024
+  ollama:
+    base-url: http://localhost:11434
+    model: qwen3:8b
+    read-timeout-ms: 180000
+    connect-timeout-ms: 15000

@@ -58,7 +58,7 @@ services:
 
   compressor:
     # 标准流程：由 CI 构建并推送 GHCR，部署机只拉镜像
-    image: ghcr.io/${GHCR_OWNER:-your-github-username}/novel-compressor:${COMPRESSOR_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:-xiaotiantangxiaodiyu}/novel-compressor:${COMPRESSOR_TAG:-latest}
     container_name: novel-compressor
     ports:
       - "8098:8098"

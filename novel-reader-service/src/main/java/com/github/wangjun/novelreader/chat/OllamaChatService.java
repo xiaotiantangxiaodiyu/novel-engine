@@ -3,6 +3,8 @@ package com.github.wangjun.novelreader.chat;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -14,8 +16,13 @@ import org.springframework.web.server.ResponseStatusException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+/**
+ * 调用本机 Ollama 的 /api/chat 做非流式补全；模型名来自配置项 app.ollama.model。
+ */
 @Service
 public class OllamaChatService {
+
+	private static final Logger log = LoggerFactory.getLogger(OllamaChatService.class);
 
 	private final RestClient ollamaRestClient;
 	private final ObjectMapper objectMapper;
@@ -28,8 +35,17 @@ public class OllamaChatService {
 		this.ollamaRestClient = ollamaRestClient;
 		this.objectMapper = objectMapper;
 		this.model = model;
+		log.info("Ollama 聊天模型（解析后）：{}", model);
 	}
 
+	/** 当前生效模型名；与每次请求 JSON 里的 model 字段一致（含环境变量覆盖后的结果）。 */
+	public String getModel() {
+		return model;
+	}
+
+	/**
+	 * 单轮对话：仅一条 user 消息，非流式；成功返回助手正文，失败抛出 502 类异常。
+	 */
 	public String complete(String userMessage) {
 		Map<String, Object> body = Map.of(
 				"model", model,

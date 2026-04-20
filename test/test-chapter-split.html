@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>文本摘要 · API 验证（test-chapter-split）</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9cb3;
+      --accent: #5b9bd5;
+      --err: #f0b4bc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 1.25rem 1.5rem 2rem;
+      max-width: 58rem;
+      margin-inline: auto;
+    }
+    h1 { font-size: 1.2rem; margin: 0 0 0.5rem; }
+    p.sub { color: var(--muted); font-size: 0.85rem; margin: 0 0 1rem; line-height: 1.45; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.35rem; }
+    input[type="url"] {
+      width: 100%;
+      padding: 0.45rem 0.55rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      margin-bottom: 0.75rem;
+    }
+    textarea {
+      width: 100%;
+      min-height: 14rem;
+      padding: 0.55rem 0.65rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      line-height: 1.45;
+      resize: vertical;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+    button {
+      padding: 0.45rem 1rem;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #0a0e14;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #2a3a52;
+      color: var(--text);
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    pre#out {
+      margin: 0.75rem 0 0;
+      padding: 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #121820;
+      color: #c8e1ff;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      overflow: auto;
+      max-height: min(50vh, 24rem);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    pre#out.err { color: var(--err); border-color: #6b3d45; }
+    .pane-label { font-size: 0.8rem; color: var(--muted); margin: 1rem 0 0.35rem; }
+    #meta { font-size: 0.78rem; color: var(--muted); margin-top: 0.5rem; }
+    .opt { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0.25rem; font-size: 0.85rem; color: var(--muted); }
+    .opt input { width: 1rem; height: 1rem; accent-color: var(--accent); }
+    #traceHint { font-size: 0.78rem; color: #c9a227; margin: 0.35rem 0 0; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <h1>文本摘要 API 验证</h1>
+  <p class="sub">
+    POST <code>/api/text-summary</code>，请求体 <code>{"text":"…","isRegenerate":false}</code>。
+    响应统一为 <code>{"code":200,"msg":"success","data":{…七键…}}</code>；失败时 <code>code</code> 与 HTTP 状态一致（如 400/403），<code>data</code> 为 <code>null</code>，说明见 <code>msg</code>。
+    <strong>403 常见原因</strong>是模型在写小说而不是输出单行七键 JSON，<strong>与 content 里换行符 \\n 多少无关</strong>。
+    调用模型前会做字数校验：<code>app.chapter-split.min-chars</code> 与 <code>max-chars</code>。
+    <code>isRegenerate:false</code>（默认）且 Redis 命中时第二次应明显更快；若命中旧缓存不对，可勾选「强制重新生成」或 bump 服务端 <code>prompt-version</code>。控制台查找 <code>======== text-summary ::</code>。需本机 Redis、Ollama。
+  </p>
+  <label for="apiBase">后端根地址</label>
+  <input id="apiBase" type="url" value="http://localhost:8098" spellcheck="false" />
+  <label for="chapter">章节正文（UTF-8）</label>
+  <textarea id="chapter" spellcheck="false" placeholder="粘贴一章正文；须 ≥ 服务端 min-chars 且 ≤ max-chars。"></textarea>
+  <label class="opt"><input type="checkbox" id="isRegenerate" />强制重新生成（<code>isRegenerate: true</code>，不读 Redis、重新调模型；成功仍会写回缓存）</label>
+  <p id="traceHint">节点输入输出请看 IntelliJ「运行」窗口的标准输出（查找以 <code>======== text-summary ::</code> 开头的分段）。</p>
+  <div class="row">
+    <button type="button" id="submit">提交</button>
+    <button type="button" class="secondary" id="fillSample">填入示例正文</button>
+  </div>
+  <p class="pane-label">完整响应 JSON</p>
+  <pre id="out" class="err" style="display: none"></pre>
+  <pre id="outOk" style="display: none"></pre>
+  <p class="pane-label">data 七键（便于扫读）</p>
+  <pre id="outData" style="display: none; margin-top: 0.35rem; padding: 1rem; border-radius: 8px; border: 1px solid var(--border); background: #121820; color: #c8e1ff; font-size: 0.8rem; white-space: pre-wrap; word-break: break-word; max-height: min(40vh, 18rem); overflow: auto;"></pre>
+  <p id="meta"></p>
+  <script>
+    const apiBaseEl = document.getElementById("apiBase");
+    const chapterEl = document.getElementById("chapter");
+    const submitBtn = document.getElementById("submit");
+    const fillSampleBtn = document.getElementById("fillSample");
+    const outErr = document.getElementById("out");
+    const outOk = document.getElementById("outOk");
+    const outDataEl = document.getElementById("outData");
+    const metaEl = document.getElementById("meta");
+    const isRegenerateEl = document.getElementById("isRegenerate");
+
+    const SAMPLE_PARA =
+      "青巷书舍的木板门在傍晚被推开时，带进来的是面馆里葱油与酱油搅在一起的味道。苏晚雾把最后一摞书脊朝外码齐，指腹蹭过纸边，仍能感到一点裁切留下的毛刺。" +
+      "她抬头，看见对街律师事务所的玻璃门映着将熄未熄的天光，冷得像一层不肯化的薄冰。巷口小面馆的灶火已经旺起来，蒸汽贴着檐角爬过去，又散在风里。" +
+      "时衍从律所那边过来，步子不快，衣摆却利得像刀背。他经过书舍门口时没有停，也没有往里看，可苏晚雾还是把他的背影看了很久——清泠、克制，像一条不会回头的河。" +
+      "她心里忽然生出一种很荒唐的念头：试营业那天，这条河会不会因为某个微不足道的理由拐个弯，靠岸一次。念头刚起来，她又把它按下去，像按一页折过的纸。" +
+      "可按下去并不代表抚平。她知道自己最近总在同样的时刻出神：暮色把巷子拉长的那一刻，人声与炉火把巷子填满的那一刻，以及玻璃门后那盏灯亮起来的那一刻。" +
+      "她把抹布拧干，水线顺着桶沿落下去，声音很轻，却让她回神。书舍要试营业了，招牌上的字已经描过两遍，边角仍有一点墨晕，像某种尚未说出口的期待。" +
+      "她把门虚掩上，留一条缝透气。缝里钻进来的风并不冷，却让她后颈起了一层细粒。她想起母亲说过的话：人最怕的不是等，而是等的时候把想象当成证据。" +
+      "她笑了一下，笑得很短。她把账本翻开，数字在格子里排得整齐，像一条不会出轨的路。可她知道，真正让人失衡的从来不是数字，而是那些无法入账的东西。" +
+      "巷尾有人咳嗽，声音被风扯碎。她合上账本，又打开，假装自己还需要核对一遍。她只是在给自己多留一点时间，让心跳慢下来。";
+    let SAMPLE = "";
+    for (let i = 1; i <= 2; i++) {
+      SAMPLE += "【第" + i + "节重复场景】\n" + SAMPLE_PARA + "\n\n";
+    }
+
+    function showOut(ok, text) {
+      outErr.style.display = ok ? "none" : "block";
+      outOk.style.display = ok ? "block" : "none";
+      (ok ? outOk : outErr).textContent = text;
+    }
+
+    fillSampleBtn.addEventListener("click", () => {
+      chapterEl.value = SAMPLE;
+      metaEl.textContent = "示例字数：" + SAMPLE.length;
+    });
+
+    submitBtn.addEventListener("click", async () => {
+      const base = apiBaseEl.value.replace(/\/$/, "");
+      const text = chapterEl.value;
+      metaEl.textContent = "";
+      showOut(false, "");
+      outOk.style.display = "none";
+      outDataEl.style.display = "none";
+      outDataEl.textContent = "";
+      submitBtn.disabled = true;
+      const t0 = performance.now();
+      try {
+        const res = await fetch(base + "/api/text-summary", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json; charset=UTF-8",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            text,
+            isRegenerate: !!isRegenerateEl.checked,
+          }),
+        });
+        const raw = await res.text();
+        const elapsed = Math.round(performance.now() - t0);
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch (e) {
+          showOut(false, "响应不是合法 JSON: " + e.message + "\n\n" + raw.slice(0, 2000));
+          metaEl.textContent = "HTTP " + res.status + "，耗时 " + elapsed + " ms";
+          return;
+        }
+        const code = body.code;
+        const msg = typeof body.msg === "string" ? body.msg : "";
+        if (code !== 200 || body.data == null) {
+          showOut(false, msg || raw || res.statusText);
+          metaEl.textContent =
+            "HTTP " + res.status + "，code=" + code + "，耗时 " + elapsed + " ms" +
+            (res.status === 403
+              ? "。403 表示未得到可解析的七键 JSON。"
+              : "");
+          return;
+        }
+        showOut(true, JSON.stringify(body, null, 2));
+        outDataEl.style.display = "block";
+        outDataEl.textContent = JSON.stringify(body.data, null, 2);
+        const recovery = res.headers.get("X-Text-Summary-Recovery") || "(无头)";
+        metaEl.textContent =
+          "HTTP " + res.status + "，code=200，耗时 " + elapsed + " ms；X-Text-Summary-Recovery: " + recovery +
+          (recovery === "CACHED" ? "（来自 Redis）" : "") +
+          "；data 键：" +
+          ["time", "place", "characters", "event", "coreClue", "foreshadowing", "interaction"].join(", ");
+      } catch (e) {
+        showOut(false, String(e.message || e));
+        metaEl.textContent = "网络错误";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

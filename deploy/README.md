@@ -13,8 +13,9 @@
 
 ## 启动顺序
 
-1. （仅首次）设置 GHCR 镜像变量（按你的 GitHub 用户名改）：
-   - PowerShell：`$env:GHCR_OWNER="<你的GitHub用户名>"; $env:COMPRESSOR_TAG="latest"`
+1. （仅首次）在仓库根目录复制环境变量模板：
+   - PowerShell：`Copy-Item .env.example .env`
+   - 按需修改 `.env` 中 `GHCR_OWNER` 与 `COMPRESSOR_TAG`
 2. （可选，若 Nacos 鉴权开启）先在当前终端设置账号密码：
    - PowerShell：`$env:NACOS_USERNAME="nacos"; $env:NACOS_PASSWORD="nacos"`
 3. 拉取并启动 Compose：`docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d`
@@ -65,6 +66,9 @@
 - 推荐部署命令：
   - `docker compose -f deploy/docker-compose.yml pull compressor`
   - `docker compose -f deploy/docker-compose.yml up -d compressor`
+- 一键部署脚本（PowerShell）：
+  - `.\deploy\deploy-compressor.ps1`（使用 `.env` 中标签）
+  - `.\deploy\deploy-compressor.ps1 -Tag sha-xxxxxxx`（临时指定回滚标签）
 
 ## IDEA 配置（建议）
 
@@ -87,6 +91,7 @@
 - `docker compose -f deploy/docker-compose.yml pull compressor`
 - `docker compose -f deploy/docker-compose.yml up -d compressor`
 - `docker logs -f novel-compressor`
+- `.\deploy\deploy-compressor.ps1`
 
 ### 4. 发布与回滚（镜像标签）
 
