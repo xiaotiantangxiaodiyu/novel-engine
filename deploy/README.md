@@ -4,18 +4,21 @@
 
 | 服务 | 容器名 | 端口 | 说明 |
 |------|--------|------|------|
-| Nacos | novel-nacos | 8848（HTTP）、9848（gRPC） | 注册中心 + 配置中心；Nacos 3.x 控制台通常为 `http://127.0.0.1:8848/` |
+| Nacos | novel-nacos | 8848（HTTP）、9848（gRPC） | 注册中心 + 配置中心；当前使用 2.3.2，控制台 `http://127.0.0.1:8848/nacos` |
 | Seata TC | novel-seata | 8091 | 事务协调器，`STORE_MODE=file`，适合本机开发 |
 | Sentinel Dashboard | novel-sentinel | 8858 | 控制台 `http://127.0.0.1:8858`，默认账号密码均为 `sentinel`（以镜像说明为准） |
 | Redis | novel-redis | 6379 | compressor 缓存依赖 |
 | Ollama（GPU） | novel-ollama | 11434 | 模型推理服务；compose 已声明 NVIDIA GPU 资源，模型文件落在持久化卷 |
 | Compressor | novel-compressor | 8098 | 文本摘要服务；容器内通过服务名访问 nacos/redis/ollama |
+| Reader | novel-reader | 8100 | 阅读服务；依赖 Nacos/Redis/Ollama/MySQL/Seata |
+| Writer | novel-writer | 8099 | 写作服务；依赖 Nacos/Redis/MySQL/Seata |
+| Gateway | novel-gateway | 8080 | 网关服务；路由到 reader/writer/compressor |
 
 ## 启动顺序
 
 1. （仅首次）在仓库根目录复制环境变量模板：
    - PowerShell：`Copy-Item .env.example .env`
-   - 按需修改 `.env` 中 `GHCR_OWNER` 与 `COMPRESSOR_TAG`
+   - 按需修改 `.env` 中 `GHCR_OWNER` 与各服务 `*_TAG`
 2. （可选，若 Nacos 鉴权开启）先在当前终端设置账号密码：
    - PowerShell：`$env:NACOS_USERNAME="nacos"; $env:NACOS_PASSWORD="nacos"`
 3. 拉取并启动 Compose：`docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d`
@@ -35,6 +38,8 @@
 - `APP_OLLAMA_BASE_URL`：容器内 `compressor` 已在 compose 固定为 `http://ollama:11434`。
 - `GHCR_OWNER`：GHCR 命名空间（通常是你的 GitHub 用户名或组织名）。
 - `COMPRESSOR_TAG`：`novel-compressor` 镜像标签（默认 `latest`，也可设为某次 commit sha）。
+- `READER_TAG` / `WRITER_TAG` / `GATEWAY_TAG`：对应服务镜像标签（默认 `latest`）。
+- `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USERNAME` / `MYSQL_PASSWORD`：reader/writer 容器连接 MySQL（默认 `host.docker.internal:3306` + `root/root`）。
 
 ## Seata（novel-reader / novel-writer）
 
@@ -60,16 +65,18 @@
 
 ## GitHub Actions 镜像流水线
 
-- 已提供工作流：`.github/workflows/compressor-image.yml`
+- 已提供 4 个独立工作流（更清晰）：
+  - `.github/workflows/compressor-image.yml`
+  - `.github/workflows/reader-image.yml`
+  - `.github/workflows/writer-image.yml`
+  - `.github/workflows/gateway-image.yml`
 - 触发分支：`main` + `dev`（以及手动触发）
-- 产物镜像：`ghcr.io/<owner>/novel-compressor:<tag>`
-- 自动 smoke test：镜像推送后会拉取 `sha-<commit>` 标签并做容器启动与 HTTP 检查（根路径返回 404/200 视为存活）。
-- 推荐部署命令：
-  - `docker compose -f deploy/docker-compose.yml pull compressor`
-  - `docker compose -f deploy/docker-compose.yml up -d compressor`
-- 一键部署脚本（PowerShell）：
-  - `.\deploy\deploy-compressor.ps1`（使用 `.env` 中标签）
-  - `.\deploy\deploy-compressor.ps1 -Tag sha-xxxxxxx`（临时指定回滚标签）
+- 产物镜像：
+  - `ghcr.io/<owner>/novel-compressor:<tag>`
+  - `ghcr.io/<owner>/novel-reader:<tag>`
+  - `ghcr.io/<owner>/novel-writer:<tag>`
+  - `ghcr.io/<owner>/novel-gateway:<tag>`
+- `compressor` 工作流包含发布后 smoke test（拉取 `sha-<commit>` 镜像并做启动与 HTTP 检查）。
 
 ## IDEA 配置（建议）
 
@@ -93,6 +100,9 @@
 - `docker compose -f deploy/docker-compose.yml up -d compressor`
 - `docker logs -f novel-compressor`
 - `.\deploy\deploy-compressor.ps1`
+- `.\deploy\deploy-reader.ps1`
+- `.\deploy\deploy-writer.ps1`
+- `.\deploy\deploy-gateway.ps1`
 
 ### 4. 发布与回滚（镜像标签）
 
@@ -100,6 +110,10 @@
 - 回滚：将 `COMPRESSOR_TAG` 改为历史标签，再执行 pull + up：
   - `docker compose -f deploy/docker-compose.yml pull compressor`
   - `docker compose -f deploy/docker-compose.yml up -d compressor`
+- 其余服务同理：
+  - `READER_TAG` -> `.\deploy\deploy-reader.ps1 -Tag <tag>`
+  - `WRITER_TAG` -> `.\deploy\deploy-writer.ps1 -Tag <tag>`
+  - `GATEWAY_TAG` -> `.\deploy\deploy-gateway.ps1 -Tag <tag>`
 
 ## 敏感信息
 

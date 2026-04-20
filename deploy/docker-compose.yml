@@ -76,6 +76,67 @@ services:
       - redis
       - ollama
 
+  reader:
+    image: ghcr.io/${GHCR_OWNER:-xiaotiantangxiaodiyu}/novel-reader:${READER_TAG:-latest}
+    container_name: novel-reader
+    ports:
+      - "8100:8100"
+    environment:
+      NACOS_SERVER: nacos:8848
+      SENTINEL_DASHBOARD: sentinel-dashboard:8858
+      SPRING_DATA_REDIS_HOST: redis
+      APP_OLLAMA_BASE_URL: http://ollama:11434
+      NACOS_USERNAME: ${NACOS_USERNAME:-}
+      NACOS_PASSWORD: ${NACOS_PASSWORD:-}
+      SEATA_SERVER: seata-server:8091
+      SPRING_DATASOURCE_URL: jdbc:mysql://${MYSQL_HOST:-host.docker.internal}:${MYSQL_PORT:-3306}/novel_reader?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USERNAME:-root}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-root}
+    depends_on:
+      - nacos
+      - sentinel-dashboard
+      - redis
+      - seata-server
+      - ollama
+
+  writer:
+    image: ghcr.io/${GHCR_OWNER:-xiaotiantangxiaodiyu}/novel-writer:${WRITER_TAG:-latest}
+    container_name: novel-writer
+    ports:
+      - "8099:8099"
+    environment:
+      NACOS_SERVER: nacos:8848
+      SENTINEL_DASHBOARD: sentinel-dashboard:8858
+      SPRING_DATA_REDIS_HOST: redis
+      NACOS_USERNAME: ${NACOS_USERNAME:-}
+      NACOS_PASSWORD: ${NACOS_PASSWORD:-}
+      SEATA_SERVER: seata-server:8091
+      SPRING_DATASOURCE_URL: jdbc:mysql://${MYSQL_HOST:-host.docker.internal}:${MYSQL_PORT:-3306}/novel_writer?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USERNAME:-root}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-root}
+    depends_on:
+      - nacos
+      - sentinel-dashboard
+      - redis
+      - seata-server
+
+  gateway:
+    image: ghcr.io/${GHCR_OWNER:-xiaotiantangxiaodiyu}/novel-gateway:${GATEWAY_TAG:-latest}
+    container_name: novel-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      NACOS_SERVER: nacos:8848
+      SENTINEL_DASHBOARD: sentinel-dashboard:8858
+      NACOS_USERNAME: ${NACOS_USERNAME:-}
+      NACOS_PASSWORD: ${NACOS_PASSWORD:-}
+    depends_on:
+      - nacos
+      - sentinel-dashboard
+      - reader
+      - writer
+      - compressor
+
 volumes:
   novel-nacos-data:
   novel-ollama-data:
