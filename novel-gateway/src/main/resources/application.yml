@@ -1,0 +1,45 @@
+# 本文件须以 UTF-8 保存。网关仅使用 WebFlux，禁止引入 spring-boot-starter-web。
+
+spring:
+  application:
+    name: novel-gateway
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+      config:
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        file-extension: yaml
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        port: ${SENTINEL_CLIENT_PORT:8719}
+    gateway:
+      # Spring Cloud 2025：路由键迁至 server.webflux（见启动时 migration 提示）
+      server:
+        webflux:
+          routes:
+            - id: novel-reader-api-chat
+              uri: lb://novel-reader
+              predicates:
+                - Path=/api/chat/**
+            - id: novel-compressor-text-summary
+              uri: lb://novel-compressor
+              predicates:
+                - Path=/api/text-summary
+            - id: novel-writer-api
+              uri: lb://novel-writer
+              predicates:
+                - Path=/api/writer/**
+  config:
+    import:
+      # 可选：无 Nacos 时仍可启动（仅本地路由）；联调 compose 起 Nacos 后在控制台创建 novel-gateway.yaml
+      - optional:nacos:${spring.application.name}.yaml
+
+server:
+  port: ${SERVER_PORT:8080}

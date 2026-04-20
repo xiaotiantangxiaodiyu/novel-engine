@@ -1,0 +1,67 @@
+# 本文件须以 UTF-8 保存（编辑器右下角编码）。YAML 下中文注释在 Windows 上通常比 .properties 更不易乱码。
+
+spring:
+  application:
+    # 服务名（日志与监控中的标识）
+    name: novel-reader
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+      config:
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        file-extension: yaml
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        port: ${SENTINEL_CLIENT_PORT:8720}
+  config:
+    import:
+      - optional:nacos:${spring.application.name}.yaml
+  devtools:
+    restart:
+      # 关闭 DevTools 重启：Windows 上 classpath 重启过快时易占满端口，表现为「端口一直被占用」
+      enabled: false
+  datasource:
+    # MySQL：须已建库 novel_reader，且与下方账号密码一致
+    url: jdbc:mysql://localhost:3306/novel_reader?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  ai:
+    openai:
+      # 真实调用需环境变量 OPENAI_API_KEY；占位值仅用于本地满足自动装配
+      api-key: ${OPENAI_API_KEY:local-dev-placeholder}
+
+server:
+  # HTTP 端口；环境变量 SERVER_PORT 可覆盖（IDE/Docker 常见）。改端口无效时请先取消 SERVER_PORT
+  port: 8100
+
+# --- Ollama（本机）---
+# 切换聊天模型：只改 app.ollama.model，值须与 ollama list 一致；未安装则先 ollama pull。
+# 环境变量 APP_OLLAMA_MODEL 可覆盖；修改后须重启 novel-reader。
+app:
+  ollama:
+    base-url: http://localhost:11434
+    model: qwen3:8b
+
+# --- Seata（AT，直连 TC；compose 见 deploy/docker-compose.yml）---
+# 全局事务在业务方法上使用 @GlobalTransactional；两库须先执行 deploy/sql/mysql_undo_log.sql
+# SEATA_SERVER 形如 127.0.0.1:8091；改后须重启
+seata:
+  enabled: true
+  tx-service-group: novel_tx_group
+  data-source-proxy-mode: AT
+  service:
+    vgroup-mapping:
+      novel_tx_group: default
+    grouplist:
+      default: ${SEATA_SERVER:127.0.0.1:8091}
